@@ -1,0 +1,109 @@
+{
+  "nodes": [
+    {
+      "id": "cron",
+      "name": "Every 2 Minutes",
+      "type": "n8n-nodes-base.cron",
+      "position": [200, 300],
+      "parameters": {
+        "triggerTimes": [{ "mode": "everyX", "value": 2, "unit": "minutes" }]
+      }
+    },
+    {
+      "id": "http",
+      "name": "Fetch Website",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [400, 300],
+      "parameters": {
+        "url": "https://TARGET_WEBSITE_URL_HERE",
+        "method": "GET",
+        "options": {
+          "headers": {
+            "User-Agent": "Mozilla/5.0"
+          }
+        }
+      }
+    },
+    {
+      "id": "extract",
+      "name": "Extract Products",
+      "type": "n8n-nodes-base.function",
+      "position": [600, 300],
+      "parameters": {
+        "functionCode": "const html = items[0].json;\n\n// PLACEHOLDER EXTRACTION LOGIC\n// Replace with real parsing (regex / cheerio)\n\nconst products = [];\n\n// Example structure\nproducts.push({\n  id: Date.now().toString(),\n  title: 'Sample Product',\n  price: '100€',\n  url: 'https://example.com/item'\n});\n\nreturn products.map(p => ({ json: p }));"
+      }
+    },
+    {
+      "id": "getStore",
+      "name": "Get Known Products",
+      "type": "n8n-nodes-base.dataStore",
+      "position": [800, 300],
+      "parameters": {
+        "operation": "getAll",
+        "dataStore": "known_products"
+      }
+    },
+    {
+      "id": "compare",
+      "name": "Compare New",
+      "type": "n8n-nodes-base.function",
+      "position": [1000, 300],
+      "parameters": {
+        "functionCode": "const known = items.filter(i => i.json.id && i.json._store);\nconst current = items.filter(i => !i.json._store);\n\nconst knownIds = new Set(known.map(k => k.json.id));\n\nconst newItems = current.filter(c => !knownIds.has(c.json.id));\n\nreturn newItems;"
+      }
+    },
+    {
+      "id": "if",
+      "name": "If New Exists",
+      "type": "n8n-nodes-base.if",
+      "position": [1200, 300],
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$items().length}}",
+              "operation": "larger",
+              "value2": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "telegram",
+      "name": "Telegram Alert",
+      "type": "n8n-nodes-base.telegram",
+      "position": [1400, 200],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "YOUR_CHAT_ID",
+        "text": "🆕 New product detected:\n{{$json.title}}\n💰 {{$json.price}}\n🔗 {{$json.url}}"
+      }
+    },
+    {
+      "id": "store",
+      "name": "Save Product",
+      "type": "n8n-nodes-base.dataStore",
+      "position": [1400, 400],
+      "parameters": {
+        "operation": "insert",
+        "dataStore": "known_products",
+        "key": "={{$json.id}}",
+        "value": "={{$json}}"
+      }
+    }
+  ],
+  "connections": {
+    "Every 2 Minutes": { "main": [[{ "node": "Fetch Website", "type": "main", "index": 0 }]] },
+    "Fetch Website": { "main": [[{ "node": "Extract Products", "type": "main", "index": 0 }]] },
+    "Extract Products": { "main": [[{ "node": "Get Known Products", "type": "main", "index": 0 }]] },
+    "Get Known Products": { "main": [[{ "node": "Compare New", "type": "main", "index": 0 }]] },
+    "Compare New": { "main": [[{ "node": "If New Exists", "type": "main", "index": 0 }]] },
+    "If New Exists": {
+      "main": [
+        [{ "node": "Telegram Alert", "type": "main", "index": 0 }],
+        [{ "node": "Save Product", "type": "main", "index": 0 }]
+      ]
+    }
+  }
+}
